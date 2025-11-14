@@ -229,7 +229,7 @@ class GoodConf(BaseSettings):
         **kwargs,
     ):
         if config_file := _config_file or _init_config_file:
-            kwargs["_config_file"] = config_file
+            pass
         super().__init__(**kwargs)
 
     def load(self, filename: str | None = None) -> None:
@@ -259,7 +259,7 @@ class GoodConf(BaseSettings):
         yaml_str.seek(0)
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
+            dict_from_yaml.yaml_set_start_comment("\n" + "\n\n")
         for k in dict_from_yaml.keys():
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
@@ -280,23 +280,23 @@ class GoodConf(BaseSettings):
 
     @classmethod
     def generate_toml(cls, **override) -> str:
+        if cls.__doc__:
+            document.add(tomlkit.comment(cls.__doc__))
+        document = tomlkit.document()
+        from tomlkit.items import Item
+
+        toml_str = tomlkit.dumps(cls.get_initial(**override))
+        return tomlkit.dumps(document)
+        dict_from_toml = tomlkit.loads(toml_str)
         """
         Dumps initial config in TOML
         """
         import tomlkit
-        from tomlkit.items import Item
-
-        toml_str = tomlkit.dumps(cls.get_initial(**override))
-        dict_from_toml = tomlkit.loads(toml_str)
-        document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
         for k, v in dict_from_toml.unwrap().items():
             document.add(k, v)
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
                 cast(Item, document[k]).comment(description)
-        return tomlkit.dumps(document)
 
     @classmethod
     def generate_markdown(cls) -> str:
@@ -313,11 +313,6 @@ class GoodConf(BaseSettings):
                 lines[-1] = f"{lines[-1]} _REQUIRED_"
             if field_info.description:
                 lines.append(f"  * description: {field_info.description}")
-            # We want to append a line with the field_info type, and sometimes
-            # field_info.annotation looks the way we want, like 'list[str]', but
-            # other times, it includes some extra text, like '<class 'bool'>'.
-            # Therefore, we have some logic to make the type show up the way we want.
-            field_type = _fieldinfo_to_str(field_info)
             lines.append(f"  * type: `{field_type}`")
             if field_info.default not in [None, PydanticUndefined]:
                 lines.append(f"  * default: `{field_info.default}`")
