@@ -8,33 +8,16 @@ from .argparse import argparser_add_argument
 
 
 @contextmanager
-def load_config_from_cli(
-    config: GoodConf, argv: list[str]
-) -> Generator[list[str], None, None]:
+def load_config_from_cli(config: GoodConf, argv: list[str]) ->Generator[
+    list[str], None, None]:
     """Loads config, checking CLI arguments for a config file"""
-
-    # Monkey patch Django's command parser
-    from django.core.management.base import BaseCommand
-
-    original_parser = BaseCommand.create_parser
-
-    def patched_parser(self, prog_name, subcommand):
-        parser = original_parser(self, prog_name, subcommand)
-        argparser_add_argument(parser, config)
-        return parser
-
-    BaseCommand.create_parser = patched_parser
-
-    try:
-        parser = argparse.ArgumentParser(add_help=False)
-        argparser_add_argument(parser, config)
-
-        config_arg, default_args = parser.parse_known_args(argv)
-        config.load(config_arg.config)
-        yield default_args
-    finally:
-        # Put that create_parser back where it came from or so help me!
-        BaseCommand.create_parser = original_parser
+    """TODO: Implement this function"""
+    parser = argparse.ArgumentParser()
+    argparser_add_argument(parser, config)
+    args, remaining_argv = parser.parse_known_args(argv[1:])
+    if args.config:
+        config.load(args.config)
+    yield remaining_argv
 
 
 def execute_from_command_line_with_config(config: GoodConf, argv: list[str]):
