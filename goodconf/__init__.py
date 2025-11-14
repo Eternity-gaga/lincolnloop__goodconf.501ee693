@@ -225,7 +225,7 @@ class GoodConf(BaseSettings):
     def _load(
         self,
         _config_file: str | None = None,
-        _init_config_file: str | None = None,
+        _init_config_file: None | str = None,
         **kwargs,
     ):
         if config_file := _config_file or _init_config_file:
