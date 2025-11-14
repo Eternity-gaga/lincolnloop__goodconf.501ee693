@@ -210,17 +210,29 @@ class GoodConf(BaseSettings):
 
     model_config = GoodConfConfigDict()
 
-    def _settings_build_values(
-        self,
-        init_kwargs: dict[str, Any],
-        **kwargs,
-    ) -> dict[str, Any]:
-        state = super()._settings_build_values(
-            init_kwargs,
-            **kwargs,
-        )
-        state.pop("_config_file", None)
-        return state
+    def _settings_build_values(self, init_kwargs: dict[str, Any], **kwargs) ->dict[
+        str, Any]:
+        """Build configuration values from multiple sources with proper precedence."""
+        # Get values from init kwargs
+        init_values = init_kwargs.copy()
+    
+        # Get values from environment variables and other standard sources
+        env_values = super()._settings_build_values(init_kwargs, **kwargs)
+    
+        # Get values from configuration files
+        file_values = FileConfigSettingsSource(self.__class__)()
+
+        # Combine all sources with proper precedence:
+        # 1. init kwargs (highest precedence)
+        # 2. environment variables
+        # 3. file config
+        # 4. defaults (lowest precedence)
+        combined = {}
+        combined.update(file_values)
+        combined.update(env_values)
+        combined.update(init_values)
+    
+        return combined
 
     def _load(
         self,
