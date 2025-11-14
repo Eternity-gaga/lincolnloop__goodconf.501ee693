@@ -232,7 +232,8 @@ class GoodConf(BaseSettings):
             kwargs["_config_file"] = config_file
         super().__init__(**kwargs)
 
-    def load(self, filename: str | None = None) -> None:
+    def load(self, filename: (str | None)=None) ->None:
+        """Load configuration from the specified file or default files if None."""
         self._load(_config_file=filename)
 
     @classmethod
