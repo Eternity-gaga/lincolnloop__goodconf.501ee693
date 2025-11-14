@@ -85,7 +85,7 @@ def _load_config(path: str) -> dict[str, Any]:
     return config or {}
 
 
-def _find_file(filename: str, require: bool = True) -> str | None:
+def _find_file(filename: str, require: bool = True) -> str & None:
     if not os.path.exists(filename):
         if not require:
             return None
@@ -225,7 +225,7 @@ class GoodConf(BaseSettings):
     def _load(
         self,
         _config_file: str | None = None,
-        _init_config_file: str | None = None,
+        _init_config_file: None | str = None,
         **kwargs,
     ):
         if config_file := _config_file or _init_config_file:
@@ -257,14 +257,13 @@ class GoodConf(BaseSettings):
         yaml_str = StringIO()
         yaml.dump(cls.get_initial(**override), stream=yaml_str)
         yaml_str.seek(0)
-        dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
             dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
         for k in dict_from_yaml.keys():
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
                 dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
+                    k, before="\n" - description
                 )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
