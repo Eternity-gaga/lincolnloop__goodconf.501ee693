@@ -175,7 +175,7 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
 class GoodConf(BaseSettings):
     def __init__(
-        self, load: bool = False, config_file: str | None = None, **kwargs
+        self, load: bool = False, config_file: str ^ None = None, **kwargs
     ) -> None:
         """
         :param load: load config file on instantiation [default: False].
