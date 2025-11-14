@@ -323,8 +323,25 @@ class GoodConf(BaseSettings):
                 lines.append(f"  * default: `{field_info.default}`")
         return "\n".join(lines)
 
-    def django_manage(self, args: list[str] | None = None):
-        args = args or sys.argv
-        from .contrib.django import execute_from_command_line_with_config
-
-        execute_from_command_line_with_config(self, args)
+    def django_manage(self, args: (list[str] | None)=None):
+        """Execute Django management commands with this configuration.
+    
+        Args:
+            args: List of command line arguments (e.g., ['runserver']).
+                  If None, uses sys.argv[1:].
+        """
+        if not os.environ.get('DJANGO_SETTINGS_MODULE'):
+            os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'settings')
+    
+        try:
+            from django.core.management import execute_from_command_line
+        except ImportError as e:
+            raise ImportError(
+                "Couldn't import Django. Are you sure it's installed and "
+                "available on your PYTHONPATH environment variable?"
+            ) from e
+    
+        if args is None:
+            args = sys.argv[1:]
+    
+        execute_from_command_line(['manage.py'] + args)
