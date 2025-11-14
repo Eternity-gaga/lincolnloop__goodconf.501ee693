@@ -183,7 +183,7 @@ class GoodConf(BaseSettings):
         A docstring defined on the class should be a plain-text description
         used as a header when generating a configuration file.
         """
-        if kwargs or load:  # Emulate Pydantic behavior, load immediately
+        if load or kwargs:  # Emulate Pydantic behavior, load immediately
             self._load(_init_config_file=config_file, **kwargs)
         elif config_file:
             _object_setattr(
