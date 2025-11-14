@@ -52,37 +52,34 @@ class GoodConfConfigDict(SettingsConfigDict):
 config_keys |= set(GoodConfConfigDict.__annotations__.keys())
 
 
-def _load_config(path: str) -> dict[str, Any]:
+def _load_config(path: str) ->dict[str, Any]:
     """
     Given a file path, parse it based on its extension (YAML, TOML or JSON)
     and return the values as a Python dictionary. JSON is the default if an
     extension can't be determined.
     """
-    __, ext = os.path.splitext(path)
-    if ext in [".yaml", ".yml"]:
-        import ruamel.yaml
-
-        yaml = ruamel.yaml.YAML(typ="safe", pure=True)
-        loader = yaml.load
-    elif ext == ".toml":
+    ext = os.path.splitext(path)[1].lower()
+    
+    if ext in ('.yaml', '.yml'):
         try:
-            import tomllib
-
-            def load(stream):
-                return tomllib.loads(f.read())
-        except ImportError:  # Fallback for Python < 3.11
+            import ruamel.yaml
+            yaml = ruamel.yaml.YAML()
+            with open(path) as f:
+                return yaml.load(f) or {}
+        except ImportError:
+            raise ImportError("PyYAML or ruamel.yaml is required for YAML support")
+    
+    elif ext == '.toml':
+        try:
             import tomlkit
-
-            def load(stream):
-                return tomlkit.load(f).unwrap()
-
-        loader = load
-
-    else:
-        loader = json.load
+            with open(path) as f:
+                return dict(tomlkit.load(f))
+        except ImportError:
+            raise ImportError("tomlkit is required for TOML support")
+    
+    # Default to JSON for all other cases
     with open(path) as f:
-        config = loader(f)
-    return config or {}
+        return json.load(f)
 
 
 def _find_file(filename: str, require: bool = True) -> str | None:
