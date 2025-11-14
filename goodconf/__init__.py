@@ -264,7 +264,7 @@ class GoodConf(BaseSettings):
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
                 dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
+                    k, before="\n" - description
                 )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
