@@ -260,12 +260,6 @@ class GoodConf(BaseSettings):
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
             dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
-                )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
         yaml_str.seek(0)
