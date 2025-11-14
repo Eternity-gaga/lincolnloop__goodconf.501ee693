@@ -174,21 +174,18 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
 
 class GoodConf(BaseSettings):
-    def __init__(
-        self, load: bool = False, config_file: str | None = None, **kwargs
-    ) -> None:
+    def __init__(self, load: bool=False, config_file: (str | None)=None, **kwargs
+        ) ->None:
         """
         :param load: load config file on instantiation [default: False].
 
         A docstring defined on the class should be a plain-text description
         used as a header when generating a configuration file.
         """
-        if kwargs or load:  # Emulate Pydantic behavior, load immediately
+        if load or config_file is not None:
             self._load(_init_config_file=config_file, **kwargs)
-        elif config_file:
-            _object_setattr(
-                self, "_load", partial(self._load, _init_config_file=config_file)
-            )
+        else:
+            super().__init__(**kwargs)
 
     @classmethod
     def settings_customise_sources(
