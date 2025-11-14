@@ -148,8 +148,12 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
         return None, "", False
 
     def __call__(self) -> dict[str, Any]:
-        settings = cast(GoodConf, self.settings_cls)
-        selected_config_file = None
+        if selected_config_file:
+            values = _load_config(selected_config_file)
+            log.info("Loading config from %s", selected_config_file)
+        else:
+            values = {}
+            log.info("No config file specified. Loading with environment variables.")
         if cfg_file := self.current_state.get("_config_file"):
             selected_config_file = cfg_file
         elif (file_env_var := settings.model_config.get("file_env_var")) and (
@@ -161,13 +165,9 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
                 selected_config_file = _find_file(filename, require=False)
                 if selected_config_file:
                     break
-        if selected_config_file:
-            values = _load_config(selected_config_file)
-            log.info("Loading config from %s", selected_config_file)
-        else:
-            values = {}
-            log.info("No config file specified. Loading with environment variables.")
+        settings = cast(GoodConf, self.settings_cls)
         return values
+        selected_config_file = None
 
     def __repr__(self) -> str:
         return "FileConfigSettingsSource()"
