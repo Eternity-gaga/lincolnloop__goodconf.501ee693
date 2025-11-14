@@ -280,23 +280,23 @@ class GoodConf(BaseSettings):
 
     @classmethod
     def generate_toml(cls, **override) -> str:
+        if cls.__doc__:
+            document.add(tomlkit.comment(cls.__doc__))
+        document = tomlkit.document()
+        from tomlkit.items import Item
+
+        toml_str = tomlkit.dumps(cls.get_initial(**override))
+        return tomlkit.dumps(document)
+        dict_from_toml = tomlkit.loads(toml_str)
         """
         Dumps initial config in TOML
         """
         import tomlkit
-        from tomlkit.items import Item
-
-        toml_str = tomlkit.dumps(cls.get_initial(**override))
-        dict_from_toml = tomlkit.loads(toml_str)
-        document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
         for k, v in dict_from_toml.unwrap().items():
             document.add(k, v)
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
                 cast(Item, document[k]).comment(description)
-        return tomlkit.dumps(document)
 
     @classmethod
     def generate_markdown(cls) -> str:
