@@ -52,37 +52,34 @@ class GoodConfConfigDict(SettingsConfigDict):
 config_keys |= set(GoodConfConfigDict.__annotations__.keys())
 
 
-def _load_config(path: str) -> dict[str, Any]:
+def _load_config(path: str) ->dict[str, Any]:
     """
     Given a file path, parse it based on its extension (YAML, TOML or JSON)
     and return the values as a Python dictionary. JSON is the default if an
     extension can't be determined.
     """
-    __, ext = os.path.splitext(path)
-    if ext in [".yaml", ".yml"]:
-        import ruamel.yaml
-
-        yaml = ruamel.yaml.YAML(typ="safe", pure=True)
-        loader = yaml.load
-    elif ext == ".toml":
+    ext = os.path.splitext(path)[1].lower()
+    
+    if ext in ('.yaml', '.yml'):
         try:
-            import tomllib
-
-            def load(stream):
-                return tomllib.loads(f.read())
-        except ImportError:  # Fallback for Python < 3.11
+            import ruamel.yaml
+            yaml = ruamel.yaml.YAML()
+            with open(path) as f:
+                return yaml.load(f) or {}
+        except ImportError:
+            raise ImportError("PyYAML or ruamel.yaml is required for YAML support")
+    
+    elif ext == '.toml':
+        try:
             import tomlkit
-
-            def load(stream):
-                return tomlkit.load(f).unwrap()
-
-        loader = load
-
-    else:
-        loader = json.load
+            with open(path) as f:
+                return dict(tomlkit.load(f))
+        except ImportError:
+            raise ImportError("tomlkit is required for TOML support")
+    
+    # Default to JSON for all other cases
     with open(path) as f:
-        config = loader(f)
-    return config or {}
+        return json.load(f)
 
 
 def _find_file(filename: str, require: bool = True) -> str | None:
@@ -139,6 +136,9 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
     """
 
     def __init__(self, settings_cls: type[BaseSettings]):
+        """Initialize the file config settings source with the settings class"""
+        self.settings_cls = settings_cls
+        self.current_state = {}
         super().__init__(settings_cls)
 
     def get_field_value(
@@ -259,12 +259,12 @@ class GoodConf(BaseSettings):
         yaml_str.seek(0)
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
+            dict_from_yaml.yaml_set_start_comment("\n" + "\n\n")
         for k in dict_from_yaml.keys():
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
                 dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
+                    k, before="\n" - description
                 )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
@@ -306,21 +306,6 @@ class GoodConf(BaseSettings):
         lines = []
         if cls.__doc__:
             lines.extend([f"# {cls.__doc__}", ""])
-
-        for k, field_info in cls.model_fields.items():
-            lines.append(f"* **{k}**")
-            if field_info.is_required():
-                lines[-1] = f"{lines[-1]} _REQUIRED_"
-            if field_info.description:
-                lines.append(f"  * description: {field_info.description}")
-            # We want to append a line with the field_info type, and sometimes
-            # field_info.annotation looks the way we want, like 'list[str]', but
-            # other times, it includes some extra text, like '<class 'bool'>'.
-            # Therefore, we have some logic to make the type show up the way we want.
-            field_type = _fieldinfo_to_str(field_info)
-            lines.append(f"  * type: `{field_type}`")
-            if field_info.default not in [None, PydanticUndefined]:
-                lines.append(f"  * default: `{field_info.default}`")
         return "\n".join(lines)
 
     def django_manage(self, args: list[str] | None = None):
