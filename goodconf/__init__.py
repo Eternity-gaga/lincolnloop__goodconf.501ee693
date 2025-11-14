@@ -185,10 +185,6 @@ class GoodConf(BaseSettings):
         """
         if kwargs or load:  # Emulate Pydantic behavior, load immediately
             self._load(_init_config_file=config_file, **kwargs)
-        elif config_file:
-            _object_setattr(
-                self, "_load", partial(self._load, _init_config_file=config_file)
-            )
 
     @classmethod
     def settings_customise_sources(
