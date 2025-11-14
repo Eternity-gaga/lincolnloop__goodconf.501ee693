@@ -174,6 +174,38 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
 
 class GoodConf(BaseSettings):
+
+    model_config = GoodConfConfigDict()
+
+    def load(self, filename: str | None = None) -> None:
+        self._load(_config_file=filename)
+
+    @classmethod
+    def generate_json(cls, **override) -> str:
+        """
+        Dumps initial config in JSON
+        """
+        return json.dumps(cls.get_initial(**override), indent=2)
+
+    @classmethod
+    def generate_toml(cls, **override) -> str:
+        """
+        Dumps initial config in TOML
+        """
+        import tomlkit
+        from tomlkit.items import Item
+
+        toml_str = tomlkit.dumps(cls.get_initial(**override))
+        dict_from_toml = tomlkit.loads(toml_str)
+        document = tomlkit.document()
+        if cls.__doc__:
+            document.add(tomlkit.comment(cls.__doc__))
+        for k, v in dict_from_toml.unwrap().items():
+            document.add(k, v)
+            if cls.model_fields[k].description:
+                description = cast(str, cls.model_fields[k].description)
+                cast(Item, document[k]).comment(description)
+        return tomlkit.dumps(document)
     def __init__(
         self, load: bool = False, config_file: str | None = None, **kwargs
     ) -> None:
@@ -189,6 +221,19 @@ class GoodConf(BaseSettings):
             _object_setattr(
                 self, "_load", partial(self._load, _init_config_file=config_file)
             )
+
+    @classmethod
+    def get_initial(cls, **override) -> dict:
+        return {
+            k: override.get(k, initial_for_field(k, v))
+            for k, v in cls.model_fields.items()
+        }
+
+    def django_manage(self, args: list[str] | None = None):
+        args = args or sys.argv
+        from .contrib.django import execute_from_command_line_with_config
+
+        execute_from_command_line_with_config(self, args)
 
     @classmethod
     def settings_customise_sources(
@@ -208,7 +253,15 @@ class GoodConf(BaseSettings):
             file_secret_settings,
         )
 
-    model_config = GoodConfConfigDict()
+    def _load(
+        self,
+        _config_file: str | None = None,
+        _init_config_file: str | None = None,
+        **kwargs,
+    ):
+        if config_file := _config_file or _init_config_file:
+            kwargs["_config_file"] = config_file
+        super().__init__(**kwargs)
 
     def _settings_build_values(
         self,
@@ -222,25 +275,30 @@ class GoodConf(BaseSettings):
         state.pop("_config_file", None)
         return state
 
-    def _load(
-        self,
-        _config_file: str | None = None,
-        _init_config_file: str | None = None,
-        **kwargs,
-    ):
-        if config_file := _config_file or _init_config_file:
-            kwargs["_config_file"] = config_file
-        super().__init__(**kwargs)
-
-    def load(self, filename: str | None = None) -> None:
-        self._load(_config_file=filename)
-
     @classmethod
-    def get_initial(cls, **override) -> dict:
-        return {
-            k: override.get(k, initial_for_field(k, v))
-            for k, v in cls.model_fields.items()
-        }
+    def generate_markdown(cls) -> str:
+        """
+        Documents values in markdown
+        """
+        lines = []
+        if cls.__doc__:
+            lines.extend([f"# {cls.__doc__}", ""])
+
+        for k, field_info in cls.model_fields.items():
+            lines.append(f"* **{k}**")
+            if field_info.is_required():
+                lines[-1] = f"{lines[-1]} _REQUIRED_"
+            if field_info.description:
+                lines.append(f"  * description: {field_info.description}")
+            # We want to append a line with the field_info type, and sometimes
+            # field_info.annotation looks the way we want, like 'list[str]', but
+            # other times, it includes some extra text, like '<class 'bool'>'.
+            # Therefore, we have some logic to make the type show up the way we want.
+            field_type = _fieldinfo_to_str(field_info)
+            lines.append(f"  * type: `{field_type}`")
+            if field_info.default not in [None, PydanticUndefined]:
+                lines.append(f"  * default: `{field_info.default}`")
+        return "\n".join(lines)
 
     @classmethod
     def generate_yaml(cls, **override) -> str:
@@ -270,61 +328,3 @@ class GoodConf(BaseSettings):
         yaml.dump(dict_from_yaml, yaml_str)
         yaml_str.seek(0)
         return yaml_str.read()
-
-    @classmethod
-    def generate_json(cls, **override) -> str:
-        """
-        Dumps initial config in JSON
-        """
-        return json.dumps(cls.get_initial(**override), indent=2)
-
-    @classmethod
-    def generate_toml(cls, **override) -> str:
-        """
-        Dumps initial config in TOML
-        """
-        import tomlkit
-        from tomlkit.items import Item
-
-        toml_str = tomlkit.dumps(cls.get_initial(**override))
-        dict_from_toml = tomlkit.loads(toml_str)
-        document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
-        for k, v in dict_from_toml.unwrap().items():
-            document.add(k, v)
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                cast(Item, document[k]).comment(description)
-        return tomlkit.dumps(document)
-
-    @classmethod
-    def generate_markdown(cls) -> str:
-        """
-        Documents values in markdown
-        """
-        lines = []
-        if cls.__doc__:
-            lines.extend([f"# {cls.__doc__}", ""])
-
-        for k, field_info in cls.model_fields.items():
-            lines.append(f"* **{k}**")
-            if field_info.is_required():
-                lines[-1] = f"{lines[-1]} _REQUIRED_"
-            if field_info.description:
-                lines.append(f"  * description: {field_info.description}")
-            # We want to append a line with the field_info type, and sometimes
-            # field_info.annotation looks the way we want, like 'list[str]', but
-            # other times, it includes some extra text, like '<class 'bool'>'.
-            # Therefore, we have some logic to make the type show up the way we want.
-            field_type = _fieldinfo_to_str(field_info)
-            lines.append(f"  * type: `{field_type}`")
-            if field_info.default not in [None, PydanticUndefined]:
-                lines.append(f"  * default: `{field_info.default}`")
-        return "\n".join(lines)
-
-    def django_manage(self, args: list[str] | None = None):
-        args = args or sys.argv
-        from .contrib.django import execute_from_command_line_with_config
-
-        execute_from_command_line_with_config(self, args)
