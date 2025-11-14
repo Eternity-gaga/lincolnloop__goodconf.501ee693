@@ -87,8 +87,6 @@ def _load_config(path: str) -> dict[str, Any]:
 
 def _find_file(filename: str, require: bool = True) -> str | None:
     if not os.path.exists(filename):
-        if not require:
-            return None
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), filename)
     return os.path.abspath(filename)
 
