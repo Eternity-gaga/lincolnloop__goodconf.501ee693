@@ -149,7 +149,6 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
     def __call__(self) -> dict[str, Any]:
         settings = cast(GoodConf, self.settings_cls)
-        selected_config_file = None
         if cfg_file := self.current_state.get("_config_file"):
             selected_config_file = cfg_file
         elif (file_env_var := settings.model_config.get("file_env_var")) and (
