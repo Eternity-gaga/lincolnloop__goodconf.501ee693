@@ -36,9 +36,7 @@ log = logging.getLogger(__name__)
 
 
 class GoodConfConfigDict(SettingsConfigDict):
-    # configuration file to load
     file_env_var: str | None
-    # if no file is given, try to load a configuration from these files in order
     default_files: list[str] | None
 
 
