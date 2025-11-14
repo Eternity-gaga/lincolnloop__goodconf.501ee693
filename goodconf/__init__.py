@@ -250,26 +250,24 @@ class GoodConf(BaseSettings):
         import ruamel.yaml
 
         yaml = ruamel.yaml.YAML()
-        yaml.representer.add_representer(
-            type(None),
-            lambda self, d: self.represent_scalar("tag:yaml.org,2002:null", "~"),
-        )
-        yaml_str = StringIO()
-        yaml.dump(cls.get_initial(**override), stream=yaml_str)
-        yaml_str.seek(0)
-        dict_from_yaml = yaml.load(yaml_str)
+        yaml.indent(mapping=2, sequence=4, offset=2)
+        yaml.preserve_quotes = True
+        stream = StringIO()
+
+        initial = cls.get_initial(**override)
         if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
+            yaml.dump({"#": cls.__doc__}, stream)
+    
+        data = {}
+        for k, v in initial.items():
+            data[k] = v
             if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
+                data.yaml_set_comment_before_after_key(
+                    k, before=cls.model_fields[k].description
                 )
-        yaml_str = StringIO()
-        yaml.dump(dict_from_yaml, yaml_str)
-        yaml_str.seek(0)
-        return yaml_str.read()
+    
+        yaml.dump(data, stream)
+        return stream.getvalue()
 
     @classmethod
     def generate_json(cls, **override) -> str:
@@ -279,24 +277,24 @@ class GoodConf(BaseSettings):
         return json.dumps(cls.get_initial(**override), indent=2)
 
     @classmethod
-    def generate_toml(cls, **override) -> str:
+    def generate_toml(cls, **override) ->str:
         """
         Dumps initial config in TOML
         """
-        import tomlkit
-        from tomlkit.items import Item
-
-        toml_str = tomlkit.dumps(cls.get_initial(**override))
-        dict_from_toml = tomlkit.loads(toml_str)
-        document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
-        for k, v in dict_from_toml.unwrap().items():
-            document.add(k, v)
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                cast(Item, document[k]).comment(description)
-        return tomlkit.dumps(document)
+        try:
+            import tomllib
+            import tomli_w
+        
+            def dump(data):
+                return tomli_w.dumps(data)
+        except ImportError:  # Fallback for Python < 3.11
+            import tomlkit
+        
+            def dump(data):
+                return tomlkit.dumps(data)
+    
+        toml_str = dump(cls.get_initial(**override))
+        return toml_str
 
     @classmethod
     def generate_markdown(cls) -> str:
