@@ -191,20 +191,17 @@ class GoodConf(BaseSettings):
             )
 
     @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
+    def settings_customise_sources(cls, settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource, env_settings:
+        PydanticBaseSettingsSource, dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource) ->tuple[
+        PydanticBaseSettingsSource, ...]:
         """Load environment variables before init"""
         return (
-            init_settings,
             env_settings,
             dotenv_settings,
             FileConfigSettingsSource(settings_cls),
+            init_settings,
             file_secret_settings,
         )
 
