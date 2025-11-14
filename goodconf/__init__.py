@@ -115,22 +115,37 @@ def _fieldinfo_to_str(field_info: FieldInfo) -> str:
 
 
 def initial_for_field(name: str, field_info: FieldInfo) -> Any:
-    try:
-        json_schema_extra = field_info.json_schema_extra or {}
-        if not callable(json_schema_extra["initial"]):
-            raise ValueError(f"Initial value for `{name}` must be a callable.")
-        return field_info.json_schema_extra["initial"]()
-    except KeyError:
-        if (
-            field_info.default is not PydanticUndefined
-            and field_info.default is not ...
-        ):
-            return field_info.default
-        if field_info.default_factory is not None:
-            return field_info.default_factory()
-    if type(None) in get_args(field_info.annotation):
+    """Get the initial value for a field when generating configuration templates.
+    
+    Args:
+        name: The name of the field
+        field_info: The field information from Pydantic
+        
+    Returns:
+        The initial value to use for this field in generated configurations
+    """
+    if field_info.default is not PydanticUndefined:
+        return field_info.default
+    
+    # Handle Optional/Union types
+    if hasattr(field_info.annotation, "__origin__") and field_info.annotation.__origin__ is type(None):
         return None
-    return ""
+    
+    # Handle Union types (like Optional[T] which is Union[T, None])
+    if hasattr(field_info.annotation, "__origin__") and field_info.annotation.__origin__ is Union:
+        args = get_args(field_info.annotation)
+        if type(None) in args:  # This is an Optional/Union[T, None]
+            return None
+    
+    # Handle container types
+    if hasattr(field_info.annotation, "__origin__"):
+        if field_info.annotation.__origin__ is list:
+            return []
+        if field_info.annotation.__origin__ is dict:
+            return {}
+    
+    # Default case
+    return None
 
 
 class FileConfigSettingsSource(PydanticBaseSettingsSource):
@@ -228,8 +243,6 @@ class GoodConf(BaseSettings):
         _init_config_file: str | None = None,
         **kwargs,
     ):
-        if config_file := _config_file or _init_config_file:
-            kwargs["_config_file"] = config_file
         super().__init__(**kwargs)
 
     def load(self, filename: str | None = None) -> None:
@@ -259,7 +272,7 @@ class GoodConf(BaseSettings):
         yaml_str.seek(0)
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
+            dict_from_yaml.yaml_set_start_comment("\n" + "\n\n")
         for k in dict_from_yaml.keys():
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
