@@ -276,7 +276,13 @@ class GoodConf(BaseSettings):
         """
         Dumps initial config in JSON
         """
-        return json.dumps(cls.get_initial(**override), indent=2)
+        config = cls.get_initial(**override)
+        if cls.__doc__:
+            config["_comment"] = cls.__doc__
+        for k, v in cls.model_fields.items():
+            if v.description:
+                config[f"_comment_{k}"] = cast(str, v.description)
+        return json.dumps(config, indent=2) + "\n"
 
     @classmethod
     def generate_toml(cls, **override) -> str:
