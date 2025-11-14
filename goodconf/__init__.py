@@ -313,11 +313,6 @@ class GoodConf(BaseSettings):
                 lines[-1] = f"{lines[-1]} _REQUIRED_"
             if field_info.description:
                 lines.append(f"  * description: {field_info.description}")
-            # We want to append a line with the field_info type, and sometimes
-            # field_info.annotation looks the way we want, like 'list[str]', but
-            # other times, it includes some extra text, like '<class 'bool'>'.
-            # Therefore, we have some logic to make the type show up the way we want.
-            field_type = _fieldinfo_to_str(field_info)
             lines.append(f"  * type: `{field_type}`")
             if field_info.default not in [None, PydanticUndefined]:
                 lines.append(f"  * default: `{field_info.default}`")
