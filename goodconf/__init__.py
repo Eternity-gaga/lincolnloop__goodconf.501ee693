@@ -52,37 +52,34 @@ class GoodConfConfigDict(SettingsConfigDict):
 config_keys |= set(GoodConfConfigDict.__annotations__.keys())
 
 
-def _load_config(path: str) -> dict[str, Any]:
+def _load_config(path: str) ->dict[str, Any]:
     """
     Given a file path, parse it based on its extension (YAML, TOML or JSON)
     and return the values as a Python dictionary. JSON is the default if an
     extension can't be determined.
     """
-    __, ext = os.path.splitext(path)
-    if ext in [".yaml", ".yml"]:
-        import ruamel.yaml
-
-        yaml = ruamel.yaml.YAML(typ="safe", pure=True)
-        loader = yaml.load
-    elif ext == ".toml":
+    ext = os.path.splitext(path)[1].lower()
+    
+    if ext in ('.yaml', '.yml'):
         try:
-            import tomllib
-
-            def load(stream):
-                return tomllib.loads(f.read())
-        except ImportError:  # Fallback for Python < 3.11
+            import ruamel.yaml
+            yaml = ruamel.yaml.YAML()
+            with open(path) as f:
+                return yaml.load(f) or {}
+        except ImportError:
+            raise ImportError("PyYAML or ruamel.yaml is required for YAML support")
+    
+    elif ext == '.toml':
+        try:
             import tomlkit
-
-            def load(stream):
-                return tomlkit.load(f).unwrap()
-
-        loader = load
-
-    else:
-        loader = json.load
+            with open(path) as f:
+                return dict(tomlkit.load(f))
+        except ImportError:
+            raise ImportError("tomlkit is required for TOML support")
+    
+    # Default to JSON for all other cases
     with open(path) as f:
-        config = loader(f)
-    return config or {}
+        return json.load(f)
 
 
 def _find_file(filename: str, require: bool = True) -> str | None:
@@ -103,14 +100,7 @@ def _fieldinfo_to_str(field_info: FieldInfo) -> str:
         # For annotation like <class 'int'>, we use its name ("int").
         field_type = field_info.annotation.__name__
     else:
-        if str(field_info.annotation).startswith("typing."):
-            # For annotation like typing.Literal['a', 'b'], we use
-            # its string representation, but without "typing." ("Literal['a', 'b']").
-            field_type = str(field_info.annotation)[len("typing.") :]
-        else:
-            # For annotation like list[str], we use its string
-            # representation ("list[str]").
-            field_type = field_info.annotation
+        pass
     return field_type
 
 
@@ -257,7 +247,6 @@ class GoodConf(BaseSettings):
         yaml_str = StringIO()
         yaml.dump(cls.get_initial(**override), stream=yaml_str)
         yaml_str.seek(0)
-        dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
             dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
         for k in dict_from_yaml.keys():
@@ -303,25 +292,35 @@ class GoodConf(BaseSettings):
         """
         Documents values in markdown
         """
-        lines = []
+        output = []
+    
+        # Add class docstring as header if it exists
         if cls.__doc__:
-            lines.extend([f"# {cls.__doc__}", ""])
-
-        for k, field_info in cls.model_fields.items():
-            lines.append(f"* **{k}**")
-            if field_info.is_required():
-                lines[-1] = f"{lines[-1]} _REQUIRED_"
-            if field_info.description:
-                lines.append(f"  * description: {field_info.description}")
-            # We want to append a line with the field_info type, and sometimes
-            # field_info.annotation looks the way we want, like 'list[str]', but
-            # other times, it includes some extra text, like '<class 'bool'>'.
-            # Therefore, we have some logic to make the type show up the way we want.
-            field_type = _fieldinfo_to_str(field_info)
-            lines.append(f"  * type: `{field_type}`")
-            if field_info.default not in [None, PydanticUndefined]:
-                lines.append(f"  * default: `{field_info.default}`")
-        return "\n".join(lines)
+            output.append(f"# {cls.__name__}\n\n{cls.__doc__}\n")
+    
+        # Add table header
+        output.append("| Field | Type | Default | Description |")
+        output.append("|-------|------|---------|-------------|")
+    
+        # Add rows for each field
+        for name, field in cls.model_fields.items():
+            # Get field type
+            field_type = _fieldinfo_to_str(field)
+        
+            # Get default value
+            default = ""
+            if field.default is not PydanticUndefined and field.default is not ...:
+                default = str(field.default)
+            elif field.default_factory is not None:
+                default = "<callable>"
+        
+            # Get description
+            description = field.description or ""
+        
+            # Add row
+            output.append(f"| {name} | {field_type} | {default} | {description} |")
+    
+        return "\n".join(output) + "\n"
 
     def django_manage(self, args: list[str] | None = None):
         args = args or sys.argv
