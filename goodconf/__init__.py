@@ -141,11 +141,13 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
     def __init__(self, settings_cls: type[BaseSettings]):
         super().__init__(settings_cls)
 
-    def get_field_value(
-        self, field: FieldInfo, field_name: str
-    ) -> tuple[Any, str, bool]:
-        # Nothing to do here. Only implement the return statement to make mypy happy
-        return None, "", False
+    def get_field_value(self, field: FieldInfo, field_name: str) ->tuple[Any,
+        str, bool]:
+        """Get field value from configuration file"""
+        values = self.__call__()
+        value = values.get(field_name)
+        found = field_name in values
+        return value, "file", found
 
     def __call__(self) -> dict[str, Any]:
         settings = cast(GoodConf, self.settings_cls)
