@@ -74,7 +74,8 @@ def _load_config(path: str) -> dict[str, Any]:
             import tomlkit
 
             def load(stream):
-                return tomlkit.load(f).unwrap()
+                """TODO: Implement this function"""
+                return tomlkit.loads(stream.read())
 
         loader = load
 
