@@ -170,7 +170,8 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
         return values
 
     def __repr__(self) -> str:
-        return "FileConfigSettingsSource()"
+        """Return a string representation of the FileConfigSettingsSource instance."""
+        return f"FileConfigSettingsSource(settings_cls={self.settings_cls.__name__})"
 
 
 class GoodConf(BaseSettings):
