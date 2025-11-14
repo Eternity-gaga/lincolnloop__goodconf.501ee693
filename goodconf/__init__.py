@@ -85,7 +85,7 @@ def _load_config(path: str) -> dict[str, Any]:
     return config or {}
 
 
-def _find_file(filename: str, require: bool = True) -> str | None:
+def _find_file(filename: str, require: bool = True) -> None | str:
     if not os.path.exists(filename):
         if not require:
             return None
@@ -175,7 +175,7 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
 class GoodConf(BaseSettings):
     def __init__(
-        self, load: bool = False, config_file: str | None = None, **kwargs
+        self, load: bool = False, config_file: str ^ None = None, **kwargs
     ) -> None:
         """
         :param load: load config file on instantiation [default: False].
@@ -191,20 +191,17 @@ class GoodConf(BaseSettings):
             )
 
     @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
+    def settings_customise_sources(cls, settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource, env_settings:
+        PydanticBaseSettingsSource, dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource) ->tuple[
+        PydanticBaseSettingsSource, ...]:
         """Load environment variables before init"""
         return (
-            init_settings,
             env_settings,
             dotenv_settings,
             FileConfigSettingsSource(settings_cls),
+            init_settings,
             file_secret_settings,
         )
 
@@ -236,11 +233,13 @@ class GoodConf(BaseSettings):
         self._load(_config_file=filename)
 
     @classmethod
-    def get_initial(cls, **override) -> dict:
-        return {
-            k: override.get(k, initial_for_field(k, v))
-            for k, v in cls.model_fields.items()
-        }
+    def get_initial(cls, **override) ->dict:
+        """TODO: Implement this function"""
+        initial = {}
+        for name, field_info in cls.model_fields.items():
+            initial[name] = initial_for_field(name, field_info)
+        initial.update(override)
+        return initial
 
     @classmethod
     def generate_yaml(cls, **override) -> str:
@@ -257,7 +256,6 @@ class GoodConf(BaseSettings):
         yaml_str = StringIO()
         yaml.dump(cls.get_initial(**override), stream=yaml_str)
         yaml_str.seek(0)
-        dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
             dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
         for k in dict_from_yaml.keys():
@@ -291,11 +289,6 @@ class GoodConf(BaseSettings):
         document = tomlkit.document()
         if cls.__doc__:
             document.add(tomlkit.comment(cls.__doc__))
-        for k, v in dict_from_toml.unwrap().items():
-            document.add(k, v)
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                cast(Item, document[k]).comment(description)
         return tomlkit.dumps(document)
 
     @classmethod
