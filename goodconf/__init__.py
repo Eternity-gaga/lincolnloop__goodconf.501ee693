@@ -243,35 +243,6 @@ class GoodConf(BaseSettings):
         }
 
     @classmethod
-    def generate_yaml(cls, **override) -> str:
-        """
-        Dumps initial config in YAML
-        """
-        import ruamel.yaml
-
-        yaml = ruamel.yaml.YAML()
-        yaml.representer.add_representer(
-            type(None),
-            lambda self, d: self.represent_scalar("tag:yaml.org,2002:null", "~"),
-        )
-        yaml_str = StringIO()
-        yaml.dump(cls.get_initial(**override), stream=yaml_str)
-        yaml_str.seek(0)
-        dict_from_yaml = yaml.load(yaml_str)
-        if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
-                )
-        yaml_str = StringIO()
-        yaml.dump(dict_from_yaml, yaml_str)
-        yaml_str.seek(0)
-        return yaml_str.read()
-
-    @classmethod
     def generate_json(cls, **override) -> str:
         """
         Dumps initial config in JSON
