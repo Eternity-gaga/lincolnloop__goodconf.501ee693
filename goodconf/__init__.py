@@ -85,7 +85,7 @@ def _load_config(path: str) -> dict[str, Any]:
     return config or {}
 
 
-def _find_file(filename: str, require: bool = True) -> str | None:
+def _find_file(filename: str, require: bool = True) -> None | str:
     if not os.path.exists(filename):
         if not require:
             return None
@@ -139,6 +139,9 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
     """
 
     def __init__(self, settings_cls: type[BaseSettings]):
+        """Initialize the file config settings source with the settings class"""
+        self.settings_cls = settings_cls
+        self.current_state = {}
         super().__init__(settings_cls)
 
     def get_field_value(
@@ -183,7 +186,7 @@ class GoodConf(BaseSettings):
         A docstring defined on the class should be a plain-text description
         used as a header when generating a configuration file.
         """
-        if kwargs or load:  # Emulate Pydantic behavior, load immediately
+        if load or kwargs:  # Emulate Pydantic behavior, load immediately
             self._load(_init_config_file=config_file, **kwargs)
         elif config_file:
             _object_setattr(
@@ -250,26 +253,24 @@ class GoodConf(BaseSettings):
         import ruamel.yaml
 
         yaml = ruamel.yaml.YAML()
-        yaml.representer.add_representer(
-            type(None),
-            lambda self, d: self.represent_scalar("tag:yaml.org,2002:null", "~"),
-        )
-        yaml_str = StringIO()
-        yaml.dump(cls.get_initial(**override), stream=yaml_str)
-        yaml_str.seek(0)
-        dict_from_yaml = yaml.load(yaml_str)
+        yaml.indent(mapping=2, sequence=4, offset=2)
+        yaml.preserve_quotes = True
+        stream = StringIO()
+
+        initial = cls.get_initial(**override)
         if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
+            yaml.dump({"#": cls.__doc__}, stream)
+    
+        data = {}
+        for k, v in initial.items():
+            data[k] = v
             if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
+                data.yaml_set_comment_before_after_key(
+                    k, before=cls.model_fields[k].description
                 )
-        yaml_str = StringIO()
-        yaml.dump(dict_from_yaml, yaml_str)
-        yaml_str.seek(0)
-        return yaml_str.read()
+    
+        yaml.dump(data, stream)
+        return stream.getvalue()
 
     @classmethod
     def generate_json(cls, **override) -> str:
