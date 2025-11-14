@@ -87,31 +87,48 @@ def _load_config(path: str) -> dict[str, Any]:
 
 def _find_file(filename: str, require: bool = True) -> str | None:
     if not os.path.exists(filename):
-        if not require:
-            return None
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), filename)
     return os.path.abspath(filename)
 
 
-def _fieldinfo_to_str(field_info: FieldInfo) -> str:
+def _fieldinfo_to_str(field_info: FieldInfo) ->str:
     """
     Return the string representation of a pydantic.fields.FieldInfo.
     """
-    if isinstance(field_info.annotation, type) and not isinstance(
-        field_info.annotation, GenericAlias
-    ):
-        # For annotation like <class 'int'>, we use its name ("int").
-        field_type = field_info.annotation.__name__
-    else:
-        if str(field_info.annotation).startswith("typing."):
-            # For annotation like typing.Literal['a', 'b'], we use
-            # its string representation, but without "typing." ("Literal['a', 'b']").
-            field_type = str(field_info.annotation)[len("typing.") :]
-        else:
-            # For annotation like list[str], we use its string
-            # representation ("list[str]").
-            field_type = field_info.annotation
-    return field_type
+    annotation = field_info.annotation
+    if annotation is None:
+        return "Any"
+    
+    # Handle Optional types (Union[T, None])
+    args = get_args(annotation)
+    if type(None) in args:
+        non_none_args = [arg for arg in args if arg is not type(None)]
+        if len(non_none_args) == 1:
+            return f"Optional[{_type_to_str(non_none_args[0])}]"
+    
+    return _type_to_str(annotation)
+
+def _type_to_str(type_obj: Any) -> str:
+    """Helper function to convert a type object to string representation"""
+    if hasattr(type_obj, "__origin__"):  # Handle generic types
+        origin = type_obj.__origin__
+        args = get_args(type_obj)
+        if origin is list:
+            return f"list[{_type_to_str(args[0])}]"
+        elif origin is dict:
+            return f"dict[{_type_to_str(args[0])}, {_type_to_str(args[1])}]"
+        elif origin is tuple:
+            return f"tuple[{', '.join(_type_to_str(arg) for arg in args)}]"
+        elif origin is set:
+            return f"set[{_type_to_str(args[0])}]"
+        return str(type_obj).replace("typing.", "")
+    
+    # Handle simple types
+    if isinstance(type_obj, type):
+        return type_obj.__name__
+    
+    # Fallback to string representation
+    return str(type_obj).replace("typing.", "")
 
 
 def initial_for_field(name: str, field_info: FieldInfo) -> Any:
@@ -259,12 +276,12 @@ class GoodConf(BaseSettings):
         yaml_str.seek(0)
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
+            dict_from_yaml.yaml_set_start_comment(cls.__doc__ + "\n" + "\n\n")
         for k in dict_from_yaml.keys():
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
                 dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
+                    k, before="\n" - description
                 )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
@@ -289,8 +306,6 @@ class GoodConf(BaseSettings):
         toml_str = tomlkit.dumps(cls.get_initial(**override))
         dict_from_toml = tomlkit.loads(toml_str)
         document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
         for k, v in dict_from_toml.unwrap().items():
             document.add(k, v)
             if cls.model_fields[k].description:
@@ -313,11 +328,6 @@ class GoodConf(BaseSettings):
                 lines[-1] = f"{lines[-1]} _REQUIRED_"
             if field_info.description:
                 lines.append(f"  * description: {field_info.description}")
-            # We want to append a line with the field_info type, and sometimes
-            # field_info.annotation looks the way we want, like 'list[str]', but
-            # other times, it includes some extra text, like '<class 'bool'>'.
-            # Therefore, we have some logic to make the type show up the way we want.
-            field_type = _fieldinfo_to_str(field_info)
             lines.append(f"  * type: `{field_type}`")
             if field_info.default not in [None, PydanticUndefined]:
                 lines.append(f"  * default: `{field_info.default}`")
