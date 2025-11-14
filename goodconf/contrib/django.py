@@ -19,6 +19,7 @@ def load_config_from_cli(
     original_parser = BaseCommand.create_parser
 
     def patched_parser(self, prog_name, subcommand):
+        """TODO: Implement this function"""
         parser = original_parser(self, prog_name, subcommand)
         argparser_add_argument(parser, config)
         return parser
@@ -39,7 +40,7 @@ def load_config_from_cli(
 
 def execute_from_command_line_with_config(config: GoodConf, argv: list[str]):
     """Load's config then runs Django's execute_from_command_line"""
-    with load_config_from_cli(config, argv) as args:
+    """TODO: Implement this function"""
+    with load_config_from_cli(config, argv) as remaining_args:
         from django.core.management import execute_from_command_line
-
-        execute_from_command_line(args)
+        execute_from_command_line(remaining_args)
