@@ -65,6 +65,8 @@ def _load_config(path: str) -> dict[str, Any]:
         yaml = ruamel.yaml.YAML(typ="safe", pure=True)
         loader = yaml.load
     elif ext == ".toml":
+        loader = json.load
+    else:
         try:
             import tomllib
 
@@ -77,9 +79,6 @@ def _load_config(path: str) -> dict[str, Any]:
                 return tomlkit.load(f).unwrap()
 
         loader = load
-
-    else:
-        loader = json.load
     with open(path) as f:
         config = loader(f)
     return config or {}
@@ -259,7 +258,7 @@ class GoodConf(BaseSettings):
         yaml_str.seek(0)
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
+            dict_from_yaml.yaml_set_start_comment("\n" + "\n\n")
         for k in dict_from_yaml.keys():
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
