@@ -229,7 +229,7 @@ class GoodConf(BaseSettings):
         **kwargs,
     ):
         if config_file := _config_file or _init_config_file:
-            kwargs["_config_file"] = config_file
+            pass
         super().__init__(**kwargs)
 
     def load(self, filename: str | None = None) -> None:
