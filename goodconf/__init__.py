@@ -140,37 +140,44 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
     def __init__(self, settings_cls: type[BaseSettings]):
         super().__init__(settings_cls)
+        self._config_dict = settings_cls.model_config
+        self._loaded_data: dict[str, Any] = {}
 
-    def get_field_value(
-        self, field: FieldInfo, field_name: str
-    ) -> tuple[Any, str, bool]:
-        # Nothing to do here. Only implement the return statement to make mypy happy
-        return None, "", False
+    def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
+        if not self._loaded_data:
+            self._loaded_data = self()
+        
+        field_value = self._loaded_data.get(field_name)
+        return field_value, field_name, False
 
     def __call__(self) -> dict[str, Any]:
-        settings = cast(GoodConf, self.settings_cls)
-        selected_config_file = None
-        if cfg_file := self.current_state.get("_config_file"):
-            selected_config_file = cfg_file
-        elif (file_env_var := settings.model_config.get("file_env_var")) and (
-            cfg_file := os.environ.get(file_env_var)
-        ):
-            selected_config_file = _find_file(cfg_file)
-        else:
-            for filename in settings.model_config.get("default_files") or []:
-                selected_config_file = _find_file(filename, require=False)
-                if selected_config_file:
+        config_dict = self._config_dict
+        file_env_var = config_dict.get("file_env_var")
+        default_files = config_dict.get("default_files")
+        
+        config_file = None
+        
+        # Check environment variable for file path
+        if file_env_var:
+            config_file = os.getenv(file_env_var)
+        
+        # If no file from env var, try default files
+        if not config_file and default_files:
+            for file_path in default_files:
+                if os.path.exists(file_path):
+                    config_file = file_path
                     break
-        if selected_config_file:
-            values = _load_config(selected_config_file)
-            log.info("Loading config from %s", selected_config_file)
-        else:
-            values = {}
-            log.info("No config file specified. Loading with environment variables.")
-        return values
+        
+        if config_file:
+            try:
+                return _load_config(config_file)
+            except Exception as e:
+                log.warning(f"Unable to load config file {config_file}: {e}")
+        
+        return {}
 
     def __repr__(self) -> str:
-        return "FileConfigSettingsSource()"
+        return f"FileConfigSettingsSource(config={self._config_dict})"
 
 
 class GoodConf(BaseSettings):
