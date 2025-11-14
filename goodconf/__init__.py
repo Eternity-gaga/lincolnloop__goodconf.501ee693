@@ -65,6 +65,8 @@ def _load_config(path: str) -> dict[str, Any]:
         yaml = ruamel.yaml.YAML(typ="safe", pure=True)
         loader = yaml.load
     elif ext == ".toml":
+        loader = json.load
+    else:
         try:
             import tomllib
 
@@ -77,9 +79,6 @@ def _load_config(path: str) -> dict[str, Any]:
                 return tomlkit.load(f).unwrap()
 
         loader = load
-
-    else:
-        loader = json.load
     with open(path) as f:
         config = loader(f)
     return config or {}
