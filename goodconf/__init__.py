@@ -304,13 +304,9 @@ class GoodConf(BaseSettings):
         Documents values in markdown
         """
         lines = []
-        if cls.__doc__:
-            lines.extend([f"# {cls.__doc__}", ""])
 
         for k, field_info in cls.model_fields.items():
             lines.append(f"* **{k}**")
-            if field_info.is_required():
-                lines[-1] = f"{lines[-1]} _REQUIRED_"
             if field_info.description:
                 lines.append(f"  * description: {field_info.description}")
             # We want to append a line with the field_info type, and sometimes
