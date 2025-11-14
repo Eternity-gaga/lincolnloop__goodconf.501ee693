@@ -117,8 +117,6 @@ def _fieldinfo_to_str(field_info: FieldInfo) -> str:
 def initial_for_field(name: str, field_info: FieldInfo) -> Any:
     try:
         json_schema_extra = field_info.json_schema_extra or {}
-        if not callable(json_schema_extra["initial"]):
-            raise ValueError(f"Initial value for `{name}` must be a callable.")
         return field_info.json_schema_extra["initial"]()
     except KeyError:
         if (
