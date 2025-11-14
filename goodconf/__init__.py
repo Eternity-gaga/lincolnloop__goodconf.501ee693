@@ -222,15 +222,13 @@ class GoodConf(BaseSettings):
         state.pop("_config_file", None)
         return state
 
-    def _load(
-        self,
-        _config_file: str | None = None,
-        _init_config_file: str | None = None,
-        **kwargs,
-    ):
-        if config_file := _config_file or _init_config_file:
-            kwargs["_config_file"] = config_file
-        super().__init__(**kwargs)
+    def _load(self, _config_file: (str | None)=None, _init_config_file: (str |
+        None)=None, **kwargs):
+        """Load configuration from file and/or kwargs"""
+        config_file = _config_file or _init_config_file
+        if config_file:
+            _object_setattr(self, "_config_file", config_file)
+        super().model_rebuild(**kwargs)
 
     def load(self, filename: str | None = None) -> None:
         self._load(_config_file=filename)
