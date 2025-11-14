@@ -63,7 +63,6 @@ def _load_config(path: str) -> dict[str, Any]:
         import ruamel.yaml
 
         yaml = ruamel.yaml.YAML(typ="safe", pure=True)
-        loader = yaml.load
     elif ext == ".toml":
         try:
             import tomllib
@@ -79,7 +78,7 @@ def _load_config(path: str) -> dict[str, Any]:
         loader = load
 
     else:
-        loader = json.load
+        pass
     with open(path) as f:
         config = loader(f)
     return config or {}
