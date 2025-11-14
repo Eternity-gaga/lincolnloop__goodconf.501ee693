@@ -100,17 +100,14 @@ def _fieldinfo_to_str(field_info: FieldInfo) -> str:
     if isinstance(field_info.annotation, type) and not isinstance(
         field_info.annotation, GenericAlias
     ):
-        # For annotation like <class 'int'>, we use its name ("int").
-        field_type = field_info.annotation.__name__
+        pass
     else:
         if str(field_info.annotation).startswith("typing."):
             # For annotation like typing.Literal['a', 'b'], we use
             # its string representation, but without "typing." ("Literal['a', 'b']").
             field_type = str(field_info.annotation)[len("typing.") :]
         else:
-            # For annotation like list[str], we use its string
-            # representation ("list[str]").
-            field_type = field_info.annotation
+            pass
     return field_type
 
 
