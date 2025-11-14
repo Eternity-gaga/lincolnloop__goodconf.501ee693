@@ -85,12 +85,51 @@ def _load_config(path: str) -> dict[str, Any]:
     return config or {}
 
 
-def _find_file(filename: str, require: bool = True) -> str | None:
-    if not os.path.exists(filename):
-        if not require:
-            return None
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), filename)
-    return os.path.abspath(filename)
+def _find_file(filename: str, require: bool=True) ->(str | None):
+    """Search for a configuration file in the filesystem.
+    
+    Args:
+        filename: The name of the file to find (can be absolute or relative path)
+        require: If True, raises FileNotFoundError if file doesn't exist
+    
+    Returns:
+        The full path to the file if found, otherwise None (if require=False)
+    
+    Raises:
+        FileNotFoundError: If require=True and file cannot be found
+    """
+    # Check if filename is absolute path
+    if os.path.isabs(filename):
+        if os.path.isfile(filename):
+            return filename
+        if require:
+            raise FileNotFoundError(
+                errno.ENOENT, os.strerror(errno.ENOENT), filename
+            )
+        return None
+    
+    # Check current directory first
+    current_dir = os.path.abspath(os.path.curdir)
+    file_path = os.path.join(current_dir, filename)
+    if os.path.isfile(file_path):
+        return file_path
+    
+    # Check common config directories
+    config_dirs = [
+        os.path.join(os.path.expanduser("~"), ".config"),
+        "/etc",
+    ]
+    
+    for config_dir in config_dirs:
+        file_path = os.path.join(config_dir, filename)
+        if os.path.isfile(file_path):
+            return file_path
+    
+    if require:
+        raise FileNotFoundError(
+            errno.ENOENT, os.strerror(errno.ENOENT), filename
+        )
+    return None
 
 
 def _fieldinfo_to_str(field_info: FieldInfo) -> str:
@@ -100,37 +139,49 @@ def _fieldinfo_to_str(field_info: FieldInfo) -> str:
     if isinstance(field_info.annotation, type) and not isinstance(
         field_info.annotation, GenericAlias
     ):
-        # For annotation like <class 'int'>, we use its name ("int").
-        field_type = field_info.annotation.__name__
+        pass
     else:
         if str(field_info.annotation).startswith("typing."):
             # For annotation like typing.Literal['a', 'b'], we use
             # its string representation, but without "typing." ("Literal['a', 'b']").
             field_type = str(field_info.annotation)[len("typing.") :]
         else:
-            # For annotation like list[str], we use its string
-            # representation ("list[str]").
-            field_type = field_info.annotation
+            pass
     return field_type
 
 
 def initial_for_field(name: str, field_info: FieldInfo) -> Any:
-    try:
-        json_schema_extra = field_info.json_schema_extra or {}
-        if not callable(json_schema_extra["initial"]):
-            raise ValueError(f"Initial value for `{name}` must be a callable.")
-        return field_info.json_schema_extra["initial"]()
-    except KeyError:
-        if (
-            field_info.default is not PydanticUndefined
-            and field_info.default is not ...
-        ):
-            return field_info.default
-        if field_info.default_factory is not None:
-            return field_info.default_factory()
-    if type(None) in get_args(field_info.annotation):
+    """Get the initial value for a field when generating configuration templates.
+    
+    Args:
+        name: The name of the field
+        field_info: The field information from Pydantic
+        
+    Returns:
+        The initial value to use for this field in generated configurations
+    """
+    if field_info.default is not PydanticUndefined:
+        return field_info.default
+    
+    # Handle Optional/Union types
+    if hasattr(field_info.annotation, "__origin__") and field_info.annotation.__origin__ is type(None):
         return None
-    return ""
+    
+    # Handle Union types (like Optional[T] which is Union[T, None])
+    if hasattr(field_info.annotation, "__origin__") and field_info.annotation.__origin__ is Union:
+        args = get_args(field_info.annotation)
+        if type(None) in args:  # This is an Optional/Union[T, None]
+            return None
+    
+    # Handle container types
+    if hasattr(field_info.annotation, "__origin__"):
+        if field_info.annotation.__origin__ is list:
+            return []
+        if field_info.annotation.__origin__ is dict:
+            return {}
+    
+    # Default case
+    return None
 
 
 class FileConfigSettingsSource(PydanticBaseSettingsSource):
@@ -260,12 +311,6 @@ class GoodConf(BaseSettings):
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
             dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
-                )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
         yaml_str.seek(0)
@@ -280,23 +325,23 @@ class GoodConf(BaseSettings):
 
     @classmethod
     def generate_toml(cls, **override) -> str:
+        if cls.__doc__:
+            document.add(tomlkit.comment(cls.__doc__))
+        document = tomlkit.document()
+        from tomlkit.items import Item
+
+        toml_str = tomlkit.dumps(cls.get_initial(**override))
+        return tomlkit.dumps(document)
+        dict_from_toml = tomlkit.loads(toml_str)
         """
         Dumps initial config in TOML
         """
         import tomlkit
-        from tomlkit.items import Item
-
-        toml_str = tomlkit.dumps(cls.get_initial(**override))
-        dict_from_toml = tomlkit.loads(toml_str)
-        document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
         for k, v in dict_from_toml.unwrap().items():
             document.add(k, v)
             if cls.model_fields[k].description:
                 description = cast(str, cls.model_fields[k].description)
                 cast(Item, document[k]).comment(description)
-        return tomlkit.dumps(document)
 
     @classmethod
     def generate_markdown(cls) -> str:
