@@ -85,12 +85,51 @@ def _load_config(path: str) -> dict[str, Any]:
     return config or {}
 
 
-def _find_file(filename: str, require: bool = True) -> str | None:
-    if not os.path.exists(filename):
-        if not require:
-            return None
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), filename)
-    return os.path.abspath(filename)
+def _find_file(filename: str, require: bool=True) ->(str | None):
+    """Search for a configuration file in the filesystem.
+    
+    Args:
+        filename: The name of the file to find (can be absolute or relative path)
+        require: If True, raises FileNotFoundError if file doesn't exist
+    
+    Returns:
+        The full path to the file if found, otherwise None (if require=False)
+    
+    Raises:
+        FileNotFoundError: If require=True and file cannot be found
+    """
+    # Check if filename is absolute path
+    if os.path.isabs(filename):
+        if os.path.isfile(filename):
+            return filename
+        if require:
+            raise FileNotFoundError(
+                errno.ENOENT, os.strerror(errno.ENOENT), filename
+            )
+        return None
+    
+    # Check current directory first
+    current_dir = os.path.abspath(os.path.curdir)
+    file_path = os.path.join(current_dir, filename)
+    if os.path.isfile(file_path):
+        return file_path
+    
+    # Check common config directories
+    config_dirs = [
+        os.path.join(os.path.expanduser("~"), ".config"),
+        "/etc",
+    ]
+    
+    for config_dir in config_dirs:
+        file_path = os.path.join(config_dir, filename)
+        if os.path.isfile(file_path):
+            return file_path
+    
+    if require:
+        raise FileNotFoundError(
+            errno.ENOENT, os.strerror(errno.ENOENT), filename
+        )
+    return None
 
 
 def _fieldinfo_to_str(field_info: FieldInfo) -> str:
