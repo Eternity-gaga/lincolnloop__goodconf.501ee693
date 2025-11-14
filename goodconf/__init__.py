@@ -147,27 +147,35 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
         # Nothing to do here. Only implement the return statement to make mypy happy
         return None, "", False
 
-    def __call__(self) -> dict[str, Any]:
-        settings = cast(GoodConf, self.settings_cls)
-        selected_config_file = None
-        if cfg_file := self.current_state.get("_config_file"):
-            selected_config_file = cfg_file
-        elif (file_env_var := settings.model_config.get("file_env_var")) and (
-            cfg_file := os.environ.get(file_env_var)
-        ):
-            selected_config_file = _find_file(cfg_file)
-        else:
-            for filename in settings.model_config.get("default_files") or []:
-                selected_config_file = _find_file(filename, require=False)
-                if selected_config_file:
-                    break
-        if selected_config_file:
-            values = _load_config(selected_config_file)
-            log.info("Loading config from %s", selected_config_file)
-        else:
-            values = {}
-            log.info("No config file specified. Loading with environment variables.")
-        return values
+    def __call__(self) ->dict[str, Any]:
+        """Load configuration values from file if specified in settings config"""
+        config_dict = {}
+        model_config = self.settings_cls.model_config
+    
+        # Check for file specified in environment variable
+        file_env_var = model_config.get('file_env_var')
+        if file_env_var and os.getenv(file_env_var):
+            config_file = _find_file(os.getenv(file_env_var))
+            if config_file:
+                config_dict.update(_load_config(config_file))
+                return config_dict
+    
+        # Check for default files
+        default_files = model_config.get('default_files')
+        if default_files:
+            for filename in default_files:
+                config_file = _find_file(filename, require=False)
+                if config_file:
+                    config_dict.update(_load_config(config_file))
+                    return config_dict
+    
+        # Check for file specified in _config_file attribute
+        if hasattr(self.settings_cls, '_config_file'):
+            config_file = _find_file(self.settings_cls._config_file)
+            if config_file:
+                config_dict.update(_load_config(config_file))
+    
+        return config_dict
 
     def __repr__(self) -> str:
         return "FileConfigSettingsSource()"
