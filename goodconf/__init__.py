@@ -183,7 +183,7 @@ class GoodConf(BaseSettings):
         A docstring defined on the class should be a plain-text description
         used as a header when generating a configuration file.
         """
-        if kwargs or load:  # Emulate Pydantic behavior, load immediately
+        if load or kwargs:  # Emulate Pydantic behavior, load immediately
             self._load(_init_config_file=config_file, **kwargs)
         elif config_file:
             _object_setattr(
@@ -260,12 +260,6 @@ class GoodConf(BaseSettings):
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
             dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
-                )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
         yaml_str.seek(0)
@@ -288,13 +282,11 @@ class GoodConf(BaseSettings):
 
         toml_str = tomlkit.dumps(cls.get_initial(**override))
         dict_from_toml = tomlkit.loads(toml_str)
-        document = tomlkit.document()
         if cls.__doc__:
             document.add(tomlkit.comment(cls.__doc__))
         for k, v in dict_from_toml.unwrap().items():
             document.add(k, v)
             if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
                 cast(Item, document[k]).comment(description)
         return tomlkit.dumps(document)
 
