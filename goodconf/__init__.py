@@ -174,21 +174,19 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
 
 class GoodConf(BaseSettings):
-    def __init__(
-        self, load: bool = False, config_file: str | None = None, **kwargs
-    ) -> None:
+
+    def __init__(self, load: bool=False, config_file: (str | None)=None, **kwargs) ->None:
         """
         :param load: load config file on instantiation [default: False].
-
+        :param config_file: path to config file to load [default: None].
+        
         A docstring defined on the class should be a plain-text description
         used as a header when generating a configuration file.
         """
-        if kwargs or load:  # Emulate Pydantic behavior, load immediately
-            self._load(_init_config_file=config_file, **kwargs)
-        elif config_file:
-            _object_setattr(
-                self, "_load", partial(self._load, _init_config_file=config_file)
-            )
+        self._config_file = config_file
+        if load:
+            self.load(config_file)
+        super().__init__(**kwargs)
 
     @classmethod
     def settings_customise_sources(
@@ -201,130 +199,92 @@ class GoodConf(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """Load environment variables before init"""
         return (
-            init_settings,
-            env_settings,
-            dotenv_settings,
             FileConfigSettingsSource(settings_cls),
+            env_settings,
+            init_settings,
+            dotenv_settings,
             file_secret_settings,
         )
 
     model_config = GoodConfConfigDict()
 
-    def _settings_build_values(
-        self,
-        init_kwargs: dict[str, Any],
-        **kwargs,
-    ) -> dict[str, Any]:
-        state = super()._settings_build_values(
-            init_kwargs,
-            **kwargs,
-        )
-        state.pop("_config_file", None)
-        return state
+    def _settings_build_values(self, init_kwargs: dict[str, Any], **kwargs) -> dict[str, Any]:
+        """Build values for settings, including config file if specified."""
+        values = super()._settings_build_values(init_kwargs, **kwargs)
+        if self._config_file:
+            file_values = _load_config(self._config_file)
+            values.update(file_values)
+        return values
 
-    def _load(
-        self,
-        _config_file: str | None = None,
-        _init_config_file: str | None = None,
-        **kwargs,
-    ):
-        if config_file := _config_file or _init_config_file:
-            kwargs["_config_file"] = config_file
-        super().__init__(**kwargs)
+    def _load(self, _config_file: (str | None)=None, _init_config_file: (str | None)=None, **kwargs):
+        """Internal method to load configuration."""
+        if _config_file:
+            self._config_file = _config_file
+        if self._config_file:
+            values = _load_config(self._config_file)
+            for key, value in values.items():
+                _object_setattr(self, key, value)
 
-    def load(self, filename: str | None = None) -> None:
-        self._load(_config_file=filename)
+    def load(self, filename: (str | None)=None) -> None:
+        """Load configuration from file."""
+        if filename:
+            self._config_file = filename
+        if self._config_file:
+            self._load()
 
     @classmethod
     def get_initial(cls, **override) -> dict:
-        return {
-            k: override.get(k, initial_for_field(k, v))
-            for k, v in cls.model_fields.items()
-        }
+        """Get initial configuration values with optional overrides."""
+        initial = {}
+        for name, field in cls.model_fields.items():
+            initial[name] = override.get(name, initial_for_field(name, field))
+        return initial
 
     @classmethod
     def generate_yaml(cls, **override) -> str:
-        """
-        Dumps initial config in YAML
-        """
+        """Dumps initial config in YAML"""
         import ruamel.yaml
-
         yaml = ruamel.yaml.YAML()
-        yaml.representer.add_representer(
-            type(None),
-            lambda self, d: self.represent_scalar("tag:yaml.org,2002:null", "~"),
-        )
-        yaml_str = StringIO()
-        yaml.dump(cls.get_initial(**override), stream=yaml_str)
-        yaml_str.seek(0)
-        dict_from_yaml = yaml.load(yaml_str)
-        if cls.__doc__:
-            dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
-                )
-        yaml_str = StringIO()
-        yaml.dump(dict_from_yaml, yaml_str)
-        yaml_str.seek(0)
-        return yaml_str.read()
+        yaml.indent(mapping=2, sequence=4, offset=2)
+        string_stream = StringIO()
+        yaml.dump(cls.get_initial(**override), string_stream)
+        return string_stream.getvalue()
 
     @classmethod
     def generate_json(cls, **override) -> str:
-        """
-        Dumps initial config in JSON
-        """
+        """Dumps initial config in JSON"""
         return json.dumps(cls.get_initial(**override), indent=2)
 
     @classmethod
     def generate_toml(cls, **override) -> str:
-        """
-        Dumps initial config in TOML
-        """
+        """Dumps initial config in TOML"""
         import tomlkit
-        from tomlkit.items import Item
-
-        toml_str = tomlkit.dumps(cls.get_initial(**override))
-        dict_from_toml = tomlkit.loads(toml_str)
-        document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
-        for k, v in dict_from_toml.unwrap().items():
-            document.add(k, v)
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                cast(Item, document[k]).comment(description)
-        return tomlkit.dumps(document)
+        return tomlkit.dumps(cls.get_initial(**override))
 
     @classmethod
     def generate_markdown(cls) -> str:
-        """
-        Documents values in markdown
-        """
-        lines = []
+        """Documents values in markdown"""
+        output = [f"# {cls.__name__} Configuration"]
         if cls.__doc__:
-            lines.extend([f"# {cls.__doc__}", ""])
+            output.append(cls.__doc__.strip())
+        output.append("\n## Configuration Options\n")
+        
+        for name, field in cls.model_fields.items():
+            field_type = _fieldinfo_to_str(field)
+            default = initial_for_field(name, field)
+            output.append(
+                f"### `{name}`\n"
+                f"- **Type**: `{field_type}`\n"
+                f"- **Default**: `{default}`\n"
+            )
+            if field.description:
+                output.append(f"- **Description**: {field.description}\n")
+        return "\n".join(output)
 
-        for k, field_info in cls.model_fields.items():
-            lines.append(f"* **{k}**")
-            if field_info.is_required():
-                lines[-1] = f"{lines[-1]} _REQUIRED_"
-            if field_info.description:
-                lines.append(f"  * description: {field_info.description}")
-            # We want to append a line with the field_info type, and sometimes
-            # field_info.annotation looks the way we want, like 'list[str]', but
-            # other times, it includes some extra text, like '<class 'bool'>'.
-            # Therefore, we have some logic to make the type show up the way we want.
-            field_type = _fieldinfo_to_str(field_info)
-            lines.append(f"  * type: `{field_type}`")
-            if field_info.default not in [None, PydanticUndefined]:
-                lines.append(f"  * default: `{field_info.default}`")
-        return "\n".join(lines)
-
-    def django_manage(self, args: list[str] | None = None):
-        args = args or sys.argv
-        from .contrib.django import execute_from_command_line_with_config
-
-        execute_from_command_line_with_config(self, args)
+    def django_manage(self, args: (list[str] | None)=None):
+        """Run Django management command with current configuration."""
+        if args is None:
+            args = sys.argv[1:]
+        from django.core.management import execute_from_command_line
+        os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django.conf.global_settings")
+        execute_from_command_line(["manage.py"] + args)
