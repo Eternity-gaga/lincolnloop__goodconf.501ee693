@@ -117,8 +117,6 @@ def _fieldinfo_to_str(field_info: FieldInfo) -> str:
 def initial_for_field(name: str, field_info: FieldInfo) -> Any:
     try:
         json_schema_extra = field_info.json_schema_extra or {}
-        if not callable(json_schema_extra["initial"]):
-            raise ValueError(f"Initial value for `{name}` must be a callable.")
         return field_info.json_schema_extra["initial"]()
     except KeyError:
         if (
@@ -174,21 +172,18 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
 
 
 class GoodConf(BaseSettings):
-    def __init__(
-        self, load: bool = False, config_file: str | None = None, **kwargs
-    ) -> None:
+    def __init__(self, load: bool=False, config_file: (str | None)=None, **kwargs
+        ) ->None:
         """
         :param load: load config file on instantiation [default: False].
 
         A docstring defined on the class should be a plain-text description
         used as a header when generating a configuration file.
         """
-        if kwargs or load:  # Emulate Pydantic behavior, load immediately
+        if load or config_file is not None:
             self._load(_init_config_file=config_file, **kwargs)
-        elif config_file:
-            _object_setattr(
-                self, "_load", partial(self._load, _init_config_file=config_file)
-            )
+        else:
+            super().__init__(**kwargs)
 
     @classmethod
     def settings_customise_sources(
@@ -228,19 +223,19 @@ class GoodConf(BaseSettings):
         _init_config_file: str | None = None,
         **kwargs,
     ):
-        if config_file := _config_file or _init_config_file:
-            kwargs["_config_file"] = config_file
         super().__init__(**kwargs)
 
     def load(self, filename: str | None = None) -> None:
         self._load(_config_file=filename)
 
     @classmethod
-    def get_initial(cls, **override) -> dict:
-        return {
-            k: override.get(k, initial_for_field(k, v))
-            for k, v in cls.model_fields.items()
-        }
+    def get_initial(cls, **override) ->dict:
+        """TODO: Implement this function"""
+        initial = {}
+        for name, field_info in cls.model_fields.items():
+            initial[name] = initial_for_field(name, field_info)
+        initial.update(override)
+        return initial
 
     @classmethod
     def generate_yaml(cls, **override) -> str:
@@ -260,12 +255,6 @@ class GoodConf(BaseSettings):
         dict_from_yaml = yaml.load(yaml_str)
         if cls.__doc__:
             dict_from_yaml.yaml_set_start_comment("\n" + cls.__doc__ + "\n\n")
-        for k in dict_from_yaml.keys():
-            if cls.model_fields[k].description:
-                description = cast(str, cls.model_fields[k].description)
-                dict_from_yaml.yaml_set_comment_before_after_key(
-                    k, before="\n" + description
-                )
         yaml_str = StringIO()
         yaml.dump(dict_from_yaml, yaml_str)
         yaml_str.seek(0)
@@ -289,8 +278,6 @@ class GoodConf(BaseSettings):
         toml_str = tomlkit.dumps(cls.get_initial(**override))
         dict_from_toml = tomlkit.loads(toml_str)
         document = tomlkit.document()
-        if cls.__doc__:
-            document.add(tomlkit.comment(cls.__doc__))
         for k, v in dict_from_toml.unwrap().items():
             document.add(k, v)
             if cls.model_fields[k].description:
