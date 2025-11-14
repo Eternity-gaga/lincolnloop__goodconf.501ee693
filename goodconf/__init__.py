@@ -157,10 +157,7 @@ class FileConfigSettingsSource(PydanticBaseSettingsSource):
         ):
             selected_config_file = _find_file(cfg_file)
         else:
-            for filename in settings.model_config.get("default_files") or []:
-                selected_config_file = _find_file(filename, require=False)
-                if selected_config_file:
-                    break
+            pass
         if selected_config_file:
             values = _load_config(selected_config_file)
             log.info("Loading config from %s", selected_config_file)
